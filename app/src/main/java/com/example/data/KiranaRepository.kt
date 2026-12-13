@@ -300,7 +300,7 @@ class KiranaRepository(
     // --- CUSTOMER PROFILE ---
     fun observeMyProfile(uid: String): Flow<UserProfile?> = flow {
         requireUserId()
-        val ref = db.collection("users").document(uid)
+        val ref = db.collection("customers").document(uid)
         emitAll(
             ref.snapshots()
                 .map { snap ->
@@ -329,8 +329,8 @@ class KiranaRepository(
         longitude: Double?
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val email = normalizedEmail().ifBlank { "user@gmail.com" }
-        val ref = db.collection("users").document(uid)
+        val email = normalizedEmail().ifBlank { null }
+        val ref = db.collection("customers").document(uid)
         return try {
             val existing = ref.get().await()
             if (!existing.exists()) {
@@ -375,7 +375,7 @@ class KiranaRepository(
     fun observeAllCustomers(): Flow<List<UserProfile>> = flow {
         requireUserId()
         emitAll(
-            db.collection("users").snapshots()
+            db.collection("customers").snapshots()
                 .map { snap ->
                     snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .sortedBy { it.name.lowercase(Locale.US) }
@@ -385,7 +385,7 @@ class KiranaRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "users")
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "customers")
                     throw error
                 }
         )
@@ -396,7 +396,7 @@ class KiranaRepository(
         newRating: Int,
         cashEnabled: Boolean
     ): Result<Unit> {
-        val path = "users/$customerId"
+        val path = "customers/$customerId"
         return try {
             requireUserId()
             val clampedRating = newRating.coerceIn(1, 5)
@@ -533,7 +533,7 @@ class KiranaRepository(
     suspend fun customerCancelOrder(order: Order, profile: UserProfile): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val orderRef = db.collection("orders").document(order.id)
-        val userRef = db.collection("users").document(uid)
+        val userRef = db.collection("customers").document(uid)
         return try {
             val newRating = (profile.rating - 1).coerceAtLeast(1)
             val newCashEnabled = if (newRating <= 1) false else profile.cashEnabled
@@ -669,7 +669,7 @@ class KiranaRepository(
             if (cashReceived != null) updates["cashReceived"] = cashReceived
 
             if (nextStatus == OrderStatus.DELIVERED && order.orderStatus() != OrderStatus.DELIVERED) {
-                val userRef = db.collection("users").document(order.customerId)
+                val userRef = db.collection("customers").document(order.customerId)
                 val userSnap = userRef.get().await()
                 val batch = db.batch()
                 if (order.method() == PaymentMethod.CASH) {
@@ -716,7 +716,7 @@ class KiranaRepository(
 
     suspend fun adminCancelOrRefuseOrder(order: Order): Result<Unit> {
         val orderRef = db.collection("orders").document(order.id)
-        val userRef = db.collection("users").document(order.customerId)
+        val userRef = db.collection("customers").document(order.customerId)
         return try {
             requireUserId()
             val userSnap = userRef.get().await()

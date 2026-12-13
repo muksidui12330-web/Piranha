@@ -89,7 +89,6 @@
       },
       "required": [
         "uid",
-        "email",
         "name",
         "mobile",
         "address",
@@ -170,9 +169,9 @@
       "schema": { "$ref": "#/entities/CatalogItem" },
       "description": "Bilingual kirana catalog items"
     },
-    "/users/{userId}": {
+    "/customers/{customerId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Customer profiles, delivery addresses, GPS, and trust ratings"
+      "description": "Anonymous-auth customer profiles, delivery addresses, GPS, and trust ratings"
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

@@ -34,6 +34,8 @@ import com.example.model.UiState
 import com.example.ui.auth.OnboardingScreen
 import com.example.ui.components.DeliveryBannerStrip
 import com.example.ui.components.KiranaTopHeader
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.example.ui.theme.KiranaGreen
 
 @Composable
@@ -42,7 +44,8 @@ fun CustomerRootScreen(
     defaultDisplayName: String,
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onStaffLogin: () -> Unit = {}
 ) {
     val shopConfig by viewModel.shopConfig.collectAsStateWithLifecycle()
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
@@ -59,6 +62,7 @@ fun CustomerRootScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showingCart by rememberSaveable { mutableStateOf(false) }
     var editingAddress by rememberSaveable { mutableStateOf(false) }
+    var confirmStaffSwitch by remember { mutableStateOf(false) }
 
     LaunchedEffect(actionMessage) {
         if (!actionMessage.isNullOrBlank()) {
@@ -127,8 +131,7 @@ fun CustomerRootScreen(
                                 title = shopConfig.shopName,
                                 language = language,
                                 onToggleLanguage = onToggleLanguage,
-                                showSignOut = true,
-                                onSignOut = onSignOut
+                                showSignOut = false
                             )
                             DeliveryBannerStrip(
                                 bannerText = if (language == AppLanguage.BN) {
@@ -173,6 +176,7 @@ fun CustomerRootScreen(
                             onDecrement = viewModel::decrementItem,
                             onOpenCart = { showingCart = true },
                             onEditAddress = { editingAddress = true },
+                            onStaffLoginClick = { confirmStaffSwitch = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                         else -> CustomerOrdersScreen(
@@ -184,6 +188,29 @@ fun CustomerRootScreen(
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
+                }
+
+                if (confirmStaffSwitch) {
+                    AlertDialog(
+                        onDismissRequest = { confirmStaffSwitch = false },
+                        title = { Text(strings.staffAdminLogin) },
+                        text = { Text(strings.staffAdminLoginSubtitle) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    confirmStaffSwitch = false
+                                    onStaffLogin()
+                                }
+                            ) {
+                                Text(strings.signInWithGoogle)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmStaffSwitch = false }) {
+                                Text(strings.keepOrder)
+                            }
+                        }
+                    )
                 }
             }
         }

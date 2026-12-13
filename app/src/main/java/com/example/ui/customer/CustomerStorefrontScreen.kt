@@ -93,6 +93,7 @@ fun CustomerStorefrontScreen(
     onDecrement: (String) -> Unit,
     onOpenCart: () -> Unit,
     onEditAddress: () -> Unit,
+    onStaffLoginClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -364,6 +365,28 @@ fun CustomerStorefrontScreen(
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            if (onStaffLoginClick != null) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TextButton(
+                            onClick = onStaffLoginClick,
+                            modifier = Modifier.testTag("storefront_staff_login_button")
+                        ) {
+                            Text(
+                                text = strings.staffAdminLogin,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

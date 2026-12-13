@@ -93,11 +93,14 @@ fun AdminCustomersTab(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = user.name.ifBlank { user.email },
+                                            text = user.name.ifBlank { "Customer" },
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 17.sp
                                         )
-                                        Text("${user.mobile} • ${user.email}", fontSize = 13.sp)
+                                        Text(
+                                            text = if (user.email.isNotBlank()) "${user.mobile} • ${user.email}" else user.mobile,
+                                            fontSize = 13.sp
+                                        )
                                     }
                                     StarRatingRow(rating = user.rating)
                                 }

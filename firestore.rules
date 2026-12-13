@@ -105,12 +105,12 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidUserProfile(data, userId) {
-      return data.uid is string && data.uid == userId &&
-             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
-             data.name is string && data.name.size() <= 80 &&
-             data.mobile is string && data.mobile.size() <= 20 &&
-             data.address is string && data.address.size() <= 300 &&
+    function isValidUserProfile(data, customerId) {
+      return data.uid is string && data.uid == customerId &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
              (!('latitude' in data) || data.latitude is number) &&
              (!('longitude' in data) || data.longitude is number) &&
              data.rating is int && data.rating >= 1 && data.rating <= 5 &&
@@ -220,20 +220,20 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(itemId);
     }
 
-    // 4. Customer Profiles (/users/{userId})
-    match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) &&
-                    (request.auth.uid == userId || isAdmin());
+    // 4. Customer Profiles (/customers/{customerId})
+    match /customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId) &&
+                    (request.auth.uid == customerId || isAdmin());
       allow list: if isAdmin();
-      allow create: if isSignedIn() && isValidId(userId) &&
-                       request.auth.uid == userId &&
+      allow create: if isSignedIn() && isValidId(customerId) &&
+                       request.auth.uid == customerId &&
                        incoming().uid == request.auth.uid &&
                        incoming().rating == 5 &&
                        incoming().successfulDeliveredCount == 0 &&
                        incoming().cashEnabled == true &&
                        incoming().cashAdminOverride == false &&
                        incoming().keys().hasAll([
-                         'uid', 'email', 'name', 'mobile', 'address',
+                         'uid', 'name', 'mobile', 'address',
                          'rating', 'successfulDeliveredCount', 'cashEnabled',
                          'cashAdminOverride', 'profileCompleted', 'createdAt', 'updatedAt'
                        ]) &&
@@ -243,12 +243,13 @@ service cloud.firestore {
                          'cashEnabled', 'cashAdminOverride', 'profileCompleted',
                          'createdAt', 'updatedAt'
                        ]) &&
-                       isValidUserProfile(incoming(), userId);
+                       isValidUserProfile(incoming(), customerId);
 
-      allow update: if isSignedIn() && isValidId(userId) &&
-                       isValidUserProfile(incoming(), userId) &&
+      allow update: if isSignedIn() && isValidId(customerId) &&
+                       isValidUserProfile(incoming(), customerId) &&
                        incoming().uid == existing().uid &&
-                       incoming().email == existing().email &&
+                       ((!('email' in incoming()) && !('email' in existing())) ||
+                        ('email' in incoming() && 'email' in existing() && incoming().email == existing().email)) &&
                        incoming().createdAt == existing().createdAt && (
                          (isAdmin() &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -257,13 +258,13 @@ service cloud.firestore {
                             'cashAdminOverride', 'profileCompleted', 'updatedAt'
                           ])) ||
                          // Customer updating own profile details
-                         (request.auth.uid == userId &&
+                         (request.auth.uid == customerId &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'name', 'mobile', 'address', 'latitude', 'longitude',
                             'profileCompleted', 'updatedAt'
                           ])) ||
                          // Customer self-cancellation penalty: rating decreases by 1, cash disables at 1 star
-                         (request.auth.uid == userId &&
+                         (request.auth.uid == customerId &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'rating', 'cashEnabled', 'updatedAt'
                           ]) &&
@@ -305,9 +306,9 @@ service cloud.firestore {
                           incoming().upiTransactionId.size() >= 4) ||
                          (incoming().paymentMethod == 'CASH' &&
                           incoming().status == 'PLACED' &&
-                          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-                          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rating > 1 &&
-                          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.cashEnabled == true)
+                          exists(/databases/$(database)/documents/customers/$(request.auth.uid)) &&
+                          get(/databases/$(database)/documents/customers/$(request.auth.uid)).data.rating > 1 &&
+                          get(/databases/$(database)/documents/customers/$(request.auth.uid)).data.cashEnabled == true)
                        );
 
       allow update: if isSignedIn() && isValidId(orderId) &&

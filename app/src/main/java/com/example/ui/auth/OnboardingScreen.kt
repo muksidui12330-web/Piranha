@@ -130,8 +130,7 @@ fun OnboardingScreen(
                     title = strings.appTitle,
                     language = language,
                     onToggleLanguage = onToggleLanguage,
-                    showSignOut = true,
-                    onSignOut = onSignOut
+                    showSignOut = false
                 )
                 DeliveryBannerStrip(
                     bannerText = if (language == AppLanguage.BN) "৩০ মিনিটে ডেলিভারি" else "Delivery in 30 minutes"

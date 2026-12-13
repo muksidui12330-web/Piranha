@@ -30,6 +30,12 @@ function adminContext(uid = ADMIN_UID, email = ADMIN_EMAIL, verified = true) {
   return testEnv.authenticatedContext(uid, { email, email_verified: verified });
 }
 
+function anonContext(uid) {
+  return testEnv.authenticatedContext(uid, {
+    firebase: { sign_in_provider: "anonymous" },
+  });
+}
+
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
@@ -54,7 +60,7 @@ test("Unauthenticated users are denied across all collections", async () => {
   const unauth = testEnv.unauthenticatedContext().firestore();
   await assertFails(unauth.collection("config").doc("shop").get());
   await assertFails(unauth.collection("items").get());
-  await assertFails(unauth.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauth.collection("customers").doc(ALICE_UID).get());
   await assertFails(unauth.collection("orders").where("customerId", "==", ALICE_UID).get());
   await assertFails(unauth.collection("staff").doc(PACKER_EMAIL).get());
 });
@@ -136,23 +142,25 @@ test("Admin manages shop config, staff roles (second Admin + Packer), and catalo
     })
   );
 
-  // Customer cannot create or edit catalog items
-  const aliceDb = adminContext(ALICE_UID, ALICE_EMAIL, true).firestore();
+  // Anonymous customer can list catalog items, cannot create or edit catalog items
+  const aliceDb = anonContext(ALICE_UID).firestore();
   await assertSucceeds(aliceDb.collection("items").get());
   await assertFails(
     aliceDb.collection("items").doc("item_rice_1").update({ price: 1, updatedAt: pastDate(500) })
   );
+  await assertFails(
+    aliceDb.collection("staff").doc(SECOND_ADMIN_EMAIL).get()
+  );
 });
 
-test("Customer profile PII isolation, rating tamper prevention, and self-cancel penalty", async () => {
-  const aliceDb = adminContext(ALICE_UID, ALICE_EMAIL, true).firestore();
-  const bobDb = adminContext(BOB_UID, BOB_EMAIL, true).firestore();
+test("Anonymous customer profile PII isolation, rating tamper prevention, and self-cancel penalty", async () => {
+  const aliceDb = anonContext(ALICE_UID).firestore();
+  const bobDb = anonContext(BOB_UID).firestore();
 
   // Cannot create profile with tampered cash/rating
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).set({
+    aliceDb.collection("customers").doc(ALICE_UID).set({
       uid: ALICE_UID,
-      email: ALICE_EMAIL,
       name: "Alice",
       mobile: "9876543210",
       address: "Ward 2, Assam",
@@ -166,11 +174,10 @@ test("Customer profile PII isolation, rating tamper prevention, and self-cancel 
     })
   );
 
-  // Valid customer profile create
+  // Valid anonymous customer profile create (no email required)
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set({
+    aliceDb.collection("customers").doc(ALICE_UID).set({
       uid: ALICE_UID,
-      email: ALICE_EMAIL,
       name: "Alice Devi",
       mobile: "9876543210",
       address: "Ward 2, Village Road, Assam",
@@ -187,12 +194,23 @@ test("Customer profile PII isolation, rating tamper prevention, and self-cancel 
   );
 
   // Cross-user PII read/list denied
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(bobDb.collection("users").get());
+  await assertFails(bobDb.collection("customers").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("customers").get());
+
+  // Customer can update own delivery details
+  await assertSucceeds(
+    aliceDb.collection("customers").doc(ALICE_UID).update({
+      name: "Alice Devi",
+      mobile: "9876543210",
+      address: "Ward 3, New Road, Assam",
+      profileCompleted: true,
+      updatedAt: pastDate(600),
+    })
+  );
 
   // Customer cannot self-raise rating or toggle cashAdminOverride
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
+    aliceDb.collection("customers").doc(ALICE_UID).update({
       cashAdminOverride: true,
       updatedAt: pastDate(500),
     })
@@ -200,7 +218,7 @@ test("Customer profile PII isolation, rating tamper prevention, and self-cancel 
 
   // Customer self-cancellation penalty: 5 -> 4
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
+    aliceDb.collection("customers").doc(ALICE_UID).update({
       rating: 4,
       cashEnabled: true,
       updatedAt: pastDate(500),
@@ -211,8 +229,8 @@ test("Customer profile PII isolation, rating tamper prevention, and self-cancel 
 test("Order lifecycle: UPI/Cash rules, 1-star cash block, Packer Ready, Admin Confirm & Deliver", async () => {
   const adminDb = adminContext().firestore();
   const packerDb = adminContext(PACKER_UID, PACKER_EMAIL, true).firestore();
-  const aliceDb = adminContext(ALICE_UID, ALICE_EMAIL, true).firestore();
-  const bobDb = adminContext(BOB_UID, BOB_EMAIL, true).firestore();
+  const aliceDb = anonContext(ALICE_UID).firestore();
+  const bobDb = anonContext(BOB_UID).firestore();
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -223,9 +241,8 @@ test("Order lifecycle: UPI/Cash rules, 1-star cash block, Packer Ready, Admin Co
       createdAt: pastDate(5000),
       updatedAt: pastDate(5000),
     });
-    await db.collection("users").doc(ALICE_UID).set({
+    await db.collection("customers").doc(ALICE_UID).set({
       uid: ALICE_UID,
-      email: ALICE_EMAIL,
       name: "Alice Devi",
       mobile: "9876543210",
       address: "Ward 2, Assam",
@@ -237,9 +254,8 @@ test("Order lifecycle: UPI/Cash rules, 1-star cash block, Packer Ready, Admin Co
       createdAt: pastDate(5000),
       updatedAt: pastDate(5000),
     });
-    await db.collection("users").doc(BOB_UID).set({
+    await db.collection("customers").doc(BOB_UID).set({
       uid: BOB_UID,
-      email: BOB_EMAIL,
       name: "Bob Das",
       mobile: "9876500000",
       address: "Ward 4, Assam",

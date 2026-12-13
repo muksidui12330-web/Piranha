@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.CustomerSessionPreferences
 import com.example.data.KiranaRepository
 import com.example.i18n.AppLanguage
 import com.example.i18n.LanguagePreferences
@@ -31,6 +32,7 @@ import com.example.model.UserRole
 import com.example.ui.admin.AdminScreen
 import com.example.ui.admin.AdminViewModel
 import com.example.ui.auth.AuthScreen
+import com.example.ui.components.onGoogleSignInClicked
 import com.example.ui.components.signOut
 import com.example.ui.customer.CustomerRootScreen
 import com.example.ui.customer.CustomerViewModel
@@ -46,6 +48,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +76,7 @@ fun GraminKiranaApp(auth: FirebaseAuth = Firebase.auth) {
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val languagePrefs = remember(context) { LanguagePreferences(context.applicationContext) }
+    val sessionPrefs = remember(context) { CustomerSessionPreferences(context.applicationContext) }
     val language by languagePrefs.languageFlow.collectAsStateWithLifecycle(initialValue = AppLanguage.EN)
 
     val toggleLanguage: () -> Unit = {
@@ -83,21 +87,71 @@ fun GraminKiranaApp(auth: FirebaseAuth = Firebase.auth) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
 
-    if (user == null) {
+    // Keeps customer on AuthScreen until anonymous sign-in + /customers/{uid} write both complete
+    var isCompletingCustomerSetup by remember { mutableStateOf(false) }
+    var staffError by remember { mutableStateOf<String?>(null) }
+
+    if (user == null || isCompletingCustomerSetup) {
         AuthScreen(
             language = language,
             onToggleLanguage = toggleLanguage,
-            onAuthSuccess = { }
+            externalError = staffError,
+            onClearExternalError = { staffError = null },
+            onRegisterCustomer = { name, mobile, address, lat, lng ->
+                isCompletingCustomerSetup = true
+                try {
+                    if (auth.currentUser == null || !auth.currentUser!!.isAnonymous) {
+                        auth.signInAnonymously().await()
+                    }
+                    val uid = auth.currentUser?.uid
+                        ?: throw IllegalStateException("Could not create customer ID")
+                    sessionPrefs.saveCustomerUid(uid)
+
+                    val repo = KiranaRepository(context.applicationContext)
+                    val saveResult = repo.saveCustomerOnboardingProfile(name, mobile, address, lat, lng)
+                    if (saveResult.isFailure) {
+                        saveResult
+                    } else {
+                        Result.success(Unit)
+                    }
+                } catch (e: Exception) {
+                    Result.failure(e)
+                } finally {
+                    isCompletingCustomerSetup = false
+                }
+            },
+            onStaffAuthSuccess = {
+                staffError = null
+            }
         )
     } else {
         key(user.uid) {
             AuthenticatedKiranaShell(
                 uid = user.uid,
+                isAnonymous = user.isAnonymous,
                 displayName = user.displayName ?: "",
                 language = language,
+                sessionPrefs = sessionPrefs,
                 onToggleLanguage = toggleLanguage,
                 onSignOut = {
                     signOut(credentialManager, scope)
+                },
+                onUnauthorizedStaffSignIn = { msg ->
+                    staffError = msg
+                    signOut(credentialManager, scope)
+                },
+                onSwitchToStaffGoogleLogin = {
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            staffError = null
+                        },
+                        onAuthError = { msg ->
+                            staffError = msg
+                        },
+                        scope = scope
+                    )
                 }
             )
         }
@@ -107,17 +161,40 @@ fun GraminKiranaApp(auth: FirebaseAuth = Firebase.auth) {
 @Composable
 private fun AuthenticatedKiranaShell(
     uid: String,
+    isAnonymous: Boolean,
     displayName: String,
     language: AppLanguage,
+    sessionPrefs: CustomerSessionPreferences,
     onToggleLanguage: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onUnauthorizedStaffSignIn: (String) -> Unit,
+    onSwitchToStaffGoogleLogin: () -> Unit
 ) {
     val context = LocalContext.current
     val repository = remember(context) { KiranaRepository(context.applicationContext) }
-    var role by remember(uid) { mutableStateOf<UserRole?>(null) }
+    var role by remember(uid, isAnonymous) {
+        mutableStateOf<UserRole?>(if (isAnonymous) UserRole.CUSTOMER else null)
+    }
 
-    LaunchedEffect(uid) {
-        role = repository.resolveCurrentUserRole()
+    LaunchedEffect(uid, isAnonymous) {
+        if (isAnonymous) {
+            sessionPrefs.saveCustomerUid(uid)
+            role = UserRole.CUSTOMER
+        } else {
+            val resolved = repository.resolveCurrentUserRole()
+            if (resolved == UserRole.ADMIN || resolved == UserRole.PACKER) {
+                sessionPrefs.clearCustomerUid()
+                role = resolved
+            } else {
+                onUnauthorizedStaffSignIn(
+                    if (language == AppLanguage.BN) {
+                        "এই Gmail অ্যাডমিন বা স্টাফ হিসেবে নিবন্ধিত নয়। গ্রাহকরা উপরে নাম ও ঠিকানা দিয়ে সরাসরি অর্ডার করতে পারেন।"
+                    } else {
+                        "This Gmail is not registered as Admin or Packer. Customers can order directly using the form above without Google login."
+                    }
+                )
+            }
+        }
     }
 
     when (role) {
@@ -175,7 +252,8 @@ private fun AuthenticatedKiranaShell(
                 defaultDisplayName = displayName,
                 language = language,
                 onToggleLanguage = onToggleLanguage,
-                onSignOut = onSignOut
+                onSignOut = onSignOut,
+                onStaffLogin = onSwitchToStaffGoogleLogin
             )
         }
     }

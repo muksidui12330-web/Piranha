@@ -97,7 +97,10 @@ data class LocalizedTexts(
     val refusedCashBtn: String,
     val newOrderAlertTitle: String,
     val silenceAlertBtn: String,
-    val openInMaps: String
+    val openInMaps: String,
+    val staffAdminLogin: String,
+    val staffAdminLoginSubtitle: String,
+    val customerNoLoginNote: String
 )
 
 object AppStrings {
@@ -166,7 +169,10 @@ object AppStrings {
             refusedCashBtn = "Refused Cash (-1★)",
             newOrderAlertTitle = "New Order Alert Active!",
             silenceAlertBtn = "Acknowledge & Silence",
-            openInMaps = "Open House in Maps"
+            openInMaps = "Open House in Maps",
+            staffAdminLogin = "Shop Owner / Staff Login (Google)",
+            staffAdminLoginSubtitle = "Only for Shop Admin & Packer staff accounts",
+            customerNoLoginNote = "No password, OTP, or Gmail needed — fill this once to start ordering."
         )
 
         AppLanguage.BN -> LocalizedTexts(
@@ -233,7 +239,10 @@ object AppStrings {
             refusedCashBtn = "টাকা দিতে অস্বীকার (-১★)",
             newOrderAlertTitle = "নতুন অর্ডার এসেছে!",
             silenceAlertBtn = "অর্ডার দেখুন ও অ্যালার্ম বন্ধ করুন",
-            openInMaps = "ম্যাপে বাড়ি দেখুন"
+            openInMaps = "ম্যাপে বাড়ি দেখুন",
+            staffAdminLogin = "দোকান মালিক / স্টাফ লগইন (Google)",
+            staffAdminLoginSubtitle = "শুধুমাত্র অ্যাডমিন ও প্যাকার স্টাফদের জন্য",
+            customerNoLoginNote = "কোনো পাসওয়ার্ড, OTP বা Gmail লাগবে না — একবার তথ্য পূরণ করেই অর্ডার করুন।"
         )
     }
 }
